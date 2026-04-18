@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit, FileText } from 'lucide-react';
+import { Plus, Trash2, Edit, FileText, BookOpen, User, Star, Calendar, X, Search, Filter } from 'lucide-react';
 import { getData, saveData, DB_KEYS } from '../utils/database';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,6 +10,8 @@ const ModuleManagement = () => {
   const [teachers, setTeachers] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [courseFilter, setCourseFilter] = useState('');
   const [form, setForm] = useState({
     moduleCode: '',
     moduleName: '',
@@ -25,16 +27,21 @@ const ModuleManagement = () => {
   }, []);
 
   const loadData = () => {
-    setModules(getData(DB_KEYS.MODULES));
-    setCourses(getData(DB_KEYS.COURSES));
-    setTeachers(getData(DB_KEYS.TEACHERS));
+    setModules(getData(DB_KEYS.MODULES) || []);
+    setCourses(getData(DB_KEYS.COURSES) || []);
+    setTeachers(getData(DB_KEYS.USERS)?.filter(u => u.role === 'teacher') || []);
   };
 
   const handleSubmit = () => {
+    if (!form.moduleCode || !form.moduleName || !form.courseId) {
+      alert('Please fill in required fields: Code, Name, and Course');
+      return;
+    }
+
     const allModules = getData(DB_KEYS.MODULES);
-    
+
     if (editingId) {
-      const updated = allModules.map(m => 
+      const updated = allModules.map(m =>
         m.id === editingId ? { ...m, ...form, updatedAt: new Date().toISOString() } : m
       );
       saveData(DB_KEYS.MODULES, updated);
@@ -78,7 +85,7 @@ const ModuleManagement = () => {
   };
 
   const deleteModule = (id) => {
-    if (!window.confirm('Delete this module?')) return;
+    if (!window.confirm('Are you sure you want to delete this academic module?')) return;
     const allModules = getData(DB_KEYS.MODULES);
     saveData(DB_KEYS.MODULES, allModules.filter(m => m.id !== id));
     loadData();
@@ -86,205 +93,328 @@ const ModuleManagement = () => {
 
   const getCourseName = (id) => {
     const course = courses.find(c => c.id === id);
-    return course ? course.courseName : 'N/A';
+    return course ? course.courseName : 'Uncategorized';
   };
 
   const getTeacherName = (id) => {
     const teacher = teachers.find(t => t.id === id);
-    return teacher ? teacher.name : 'N/A';
+    return teacher ? teacher.name : 'Not Assigned';
   };
 
   const canManage = user.role === 'admin' || user.role === 'hod';
   const isStudent = (user?.role || '').toLowerCase() === 'student';
 
-  const displayedModules = (() => {
-    if (!isStudent) return modules;
-    try {
-      const students = getData(DB_KEYS.STUDENTS);
-      const apps = getData(DB_KEYS.APPLICATIONS);
-      const email = (user?.email || '').toLowerCase();
-      const student = students.find(s => (s.email || '').toLowerCase() === email);
-      if (!student) return [];
-      const app = apps.find(a => a.applicationId === student.applicationId);
-      if (app && app.courseId) {
-        return modules.filter(m => String(m.courseId) === String(app.courseId));
-      }
-      if (student.courseName) {
-        const course = courses.find(c => (c.courseName || '').toLowerCase() === (student.courseName || '').toLowerCase());
-        if (course) {
-          return modules.filter(m => String(m.courseId) === String(course.id));
+  const filteredModules = React.useMemo(() => {
+    let list = modules;
+    if (isStudent) {
+      try {
+        const students = getData(DB_KEYS.STUDENTS);
+        const apps = getData(DB_KEYS.APPLICATIONS);
+        const email = (user?.email || '').toLowerCase();
+        const student = students.find(s => (s.email || '').toLowerCase() === email);
+        if (student) {
+          const app = apps.find(a => a.applicationId === student.applicationId);
+          if (app && app.courseId) {
+            list = modules.filter(m => String(m.courseId) === String(app.courseId));
+          } else if (student.courseName) {
+            const course = courses.find(c => (c.courseName || '').toLowerCase() === (student.courseName || '').toLowerCase());
+            if (course) {
+              list = modules.filter(m => String(m.courseId) === String(course.id));
+            }
+          } else {
+            list = [];
+          }
+        } else {
+          list = [];
         }
+      } catch {
+        list = [];
       }
-      return [];
-    } catch {
-      return [];
     }
-  })();
 
-  // Group modules by course
-  const modulesByCourse = displayedModules.reduce((acc, module) => {
-    const courseId = module.courseId || 'uncategorized';
-    if (!acc[courseId]) acc[courseId] = [];
-    acc[courseId].push(module);
-    return acc;
-  }, {});
+    if (courseFilter) {
+      list = list.filter(m => m.courseId === courseFilter);
+    }
+
+    if (!searchTerm) return list;
+    const t = searchTerm.toLowerCase();
+    return list.filter(m =>
+      m.moduleName.toLowerCase().includes(t) ||
+      m.moduleCode.toLowerCase().includes(t) ||
+      getTeacherName(m.teacherId).toLowerCase().includes(t)
+    );
+  }, [modules, searchTerm, courseFilter, isStudent, user?.email, courses, teachers]);
+
+  const modulesByCourse = React.useMemo(() => {
+    return filteredModules.reduce((acc, module) => {
+      const courseId = module.courseId || 'uncategorized';
+      if (!acc[courseId]) acc[courseId] = [];
+      acc[courseId].push(module);
+      return acc;
+    }, {});
+  }, [filteredModules]);
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page animate-fade-in space-y-8">
+      <div className="page-header flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
-          <h2 className="page-title">Module Management</h2>
-          <p className="page-subtitle">Total Modules: {displayedModules.length}</p>
+          <h2 className="page-title gradient-text-blue text-4xl font-black tracking-tight">Academic Modules</h2>
+          <p className="page-subtitle text-gray-500 font-medium mt-1">
+            Total of <span className="text-blue-600 font-bold">{filteredModules.length}</span> active learning units
+          </p>
         </div>
-        {canManage && (
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="bg-indigo-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2 hover:bg-indigo-700"
+        <div className="flex flex-wrap gap-3">
+          <div className="relative group">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+            <input
+              type="text"
+              placeholder="Search modules..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="form-input pl-12 pr-4 py-3 rounded-2xl border-gray-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 w-full md:w-64 transition-all shadow-sm"
+            />
+          </div>
+          {canManage && (
+            <button
+              onClick={() => {
+                resetForm();
+                setShowForm(true);
+              }}
+              className="btn btn-primary px-8 py-3 rounded-2xl shadow-xl shadow-blue-500/20 hover:shadow-blue-500/30 transition-all flex items-center gap-3 font-bold group"
+            >
+              <Plus size={20} className="group-hover:rotate-90 transition-transform" />
+              <span>Add Module</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="card border-none shadow-2xl shadow-gray-200/50 rounded-3xl p-6 bg-white/80 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2 text-gray-400">
+            <Filter size={18} />
+            <span className="text-sm font-bold uppercase tracking-widest">Filter by Program:</span>
+          </div>
+          <select
+            value={courseFilter}
+            onChange={(e) => setCourseFilter(e.target.value)}
+            className="form-select bg-gray-50 border-gray-100 rounded-xl px-4 py-2 text-sm font-bold text-gray-700 focus:ring-4 focus:ring-blue-500/5 transition-all"
           >
-            <Plus size={20} />
-            <span>Add Module</span>
-          </button>
-        )}
+            <option value="">All Programs</option>
+            {courses.map(c => (
+              <option key={c.id} value={c.id}>{c.courseName}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {showForm && canManage && (
-        <div className="bg-white p-6 rounded-xl shadow-sm border mb-6">
-          <h3 className="font-semibold mb-4 text-lg">
-            {editingId ? 'Edit Module' : 'Create New Module'}
-          </h3>
-          <div className="grid grid-cols-3 gap-4">
-            <input
-              type="text"
-              placeholder="Module Code (e.g., CS101-M1)"
-              value={form.moduleCode}
-              onChange={(e) => setForm({...form, moduleCode: e.target.value})}
-              className="px-4 py-2 border rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Module Name"
-              value={form.moduleName}
-              onChange={(e) => setForm({...form, moduleName: e.target.value})}
-              className="px-4 py-2 border rounded-lg col-span-2"
-            />
-            <select
-              value={form.courseId}
-              onChange={(e) => setForm({...form, courseId: e.target.value})}
-              className="px-4 py-2 border rounded-lg"
-            >
-              <option value="">Select Course</option>
-              {courses.map(c => (
-                <option key={c.id} value={c.id}>{c.courseName}</option>
-              ))}
-            </select>
-            <select
-              value={form.teacherId}
-              onChange={(e) => setForm({...form, teacherId: e.target.value})}
-              className="px-4 py-2 border rounded-lg"
-            >
-              <option value="">Select Teacher</option>
-              {teachers.map(t => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-            <input
-              type="number"
-              placeholder="Credits"
-              value={form.credits}
-              onChange={(e) => setForm({...form, credits: e.target.value})}
-              className="px-4 py-2 border rounded-lg"
-            />
-            <select
-              value={form.semester}
-              onChange={(e) => setForm({...form, semester: e.target.value})}
-              className="px-4 py-2 border rounded-lg col-span-3"
-            >
-              <option value="1">Semester 1</option>
-              <option value="2">Semester 2</option>
-              <option value="3">Semester 3</option>
-              <option value="4">Semester 4</option>
-              <option value="5">Semester 5</option>
-              <option value="6">Semester 6</option>
-              <option value="7">Semester 7</option>
-              <option value="8">Semester 8</option>
-            </select>
-            <textarea
-              placeholder="Module Description"
-              value={form.description}
-              onChange={(e) => setForm({...form, description: e.target.value})}
-              className="px-4 py-2 border rounded-lg col-span-3"
-              rows="3"
-            />
-          </div>
-          <div className="flex space-x-2 mt-4">
-            <button
-              onClick={handleSubmit}
-              className="bg-indigo-600 text-white px-6 py-2 rounded-lg hover:bg-indigo-700"
-            >
-              {editingId ? 'Update' : 'Create'}
+        <div className="card border-none shadow-2xl shadow-blue-500/10 rounded-3xl animate-scale-in relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-blue-500 to-cyan-400"></div>
+          <div className="flex items-center justify-between mb-8">
+            <h3 className="font-bold text-2xl text-gray-800">
+              {editingId ? 'Modify Module Specification' : 'Create New Academic Module'}
+            </h3>
+            <button onClick={resetForm} className="p-2 hover:bg-gray-100 rounded-full text-gray-400 transition-colors">
+              <X size={24} />
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Module Code *</label>
+              <input
+                type="text"
+                placeholder="e.g. CS101-M1"
+                value={form.moduleCode}
+                onChange={(e) => setForm({ ...form, moduleCode: e.target.value })}
+                className="form-input w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all"
+              />
+            </div>
+            <div className="space-y-1.5 lg:col-span-2">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Module Title *</label>
+              <input
+                type="text"
+                placeholder="e.g. Advanced Algorithms"
+                value={form.moduleName}
+                onChange={(e) => setForm({ ...form, moduleName: e.target.value })}
+                className="form-input w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Parent Program *</label>
+              <select
+                value={form.courseId}
+                onChange={(e) => setForm({ ...form, courseId: e.target.value })}
+                className="form-select w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all font-medium"
+              >
+                <option value="">Select Academic Program</option>
+                {courses.map(c => (
+                  <option key={c.id} value={c.id}>{c.courseName}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Assigned Lecturer</label>
+              <select
+                value={form.teacherId}
+                onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
+                className="form-select w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all font-medium"
+              >
+                <option value="">Select Lecturer</option>
+                {teachers.map(t => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Credit Units</label>
+              <input
+                type="number"
+                placeholder="e.g. 15"
+                value={form.credits}
+                onChange={(e) => setForm({ ...form, credits: e.target.value })}
+                className="form-input w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Term / Semester</label>
+              <select
+                value={form.semester}
+                onChange={(e) => setForm({ ...form, semester: e.target.value })}
+                className="form-select w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all font-medium"
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
+                  <option key={s} value={String(s)}>Semester {s}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5 lg:col-span-3">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Syllabus Summary</label>
+              <textarea
+                placeholder="Briefly describe the module contents and learning outcomes..."
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="form-input w-full px-4 py-3 rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white focus:ring-4 focus:ring-blue-500/5 transition-all min-h-[100px]"
+                rows="3"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-4 mt-10 pt-8 border-t border-gray-50">
             <button
               onClick={resetForm}
-              className="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400"
+              className="btn btn-secondary px-8 py-3 rounded-2xl font-bold"
             >
-              Cancel
+              Discard
+            </button>
+            <button
+              onClick={handleSubmit}
+              className="btn btn-primary px-10 py-3 rounded-2xl shadow-lg shadow-blue-500/20 font-bold"
+            >
+              {editingId ? 'Update Module' : 'Confirm Module'}
             </button>
           </div>
         </div>
       )}
 
-      {Object.keys(modulesByCourse).map(courseId => (
-        <div key={courseId} className="mb-8">
-          <h3 className="text-xl font-bold text-gray-800 mb-4">
-            {getCourseName(courseId)} 
-            <span className="text-sm font-normal text-gray-600 ml-2">
-              ({modulesByCourse[courseId].length} modules)
-            </span>
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {modulesByCourse[courseId].map(module => (
-              <div key={module.id} className="bg-blue-600 text-white rounded-xl shadow-sm border border-blue-500 p-5 hover:shadow-md transition">
-                <div className="flex justify-between items-start mb-3">
-                  <div className="bg-white/20 p-2 rounded-lg">
-                    <FileText className="text-white" size={20} />
-                  </div>
-                  {canManage && (
-                    <div className="flex space-x-2">
-                      <button
-                        onClick={() => editModule(module)}
-                        className="text-white hover:text-blue-200"
-                      >
-                        <Edit size={16} />
-                      </button>
-                      <button
-                        onClick={() => deleteModule(module.id)}
-                        className="text-red-200 hover:text-red-100"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <h4 className="font-bold mb-1 text-white">{module.moduleName}</h4>
-                <p className="text-xs text-white/80 mb-2">Code: {module.moduleCode}</p>
-                <p className="text-xs text-white/80 mb-2">Teacher: {getTeacherName(module.teacherId)}</p>
-                <div className="flex items-center space-x-2 mt-3">
-                  <span className="px-2 py-1 bg-white/20 text-white text-xs rounded-full">
-                    {module.credits} Credits
-                  </span>
-                  <span className="px-2 py-1 bg-white/20 text-white text-xs rounded-full">
-                    Sem {module.semester}
-                  </span>
-                </div>
+      <div className="space-y-12">
+        {Object.keys(modulesByCourse).map((courseId, idx) => (
+          <div key={courseId} className="animate-slide-in-up" style={{ animationDelay: `${idx * 0.1}s` }}>
+            <div className="flex items-center gap-4 mb-6 border-b border-gray-100 pb-4">
+              <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                <BookOpen size={24} />
               </div>
-            ))}
-          </div>
-        </div>
-      ))}
+              <div>
+                <h3 className="text-2xl font-black text-gray-800 tracking-tight">
+                  {getCourseName(courseId)}
+                </h3>
+                <p className="text-gray-400 text-sm font-medium">
+                  {modulesByCourse[courseId].length} modules registered for this program
+                </p>
+              </div>
+            </div>
 
-      {displayedModules.length === 0 && (
-        <div className="text-center py-12 text-gray-500">
-          {isStudent ? 'No modules found for your course.' : `No modules found. ${canManage ? 'Click "Add Module" to create one.' : ''}`}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {modulesByCourse[courseId].map(module => (
+                <div key={module.id} className="group card border-none shadow-xl shadow-gray-200/40 rounded-3xl p-6 bg-white hover:shadow-2xl hover:shadow-blue-500/10 hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="p-3 bg-gradient-to-br from-indigo-500 to-blue-400 rounded-2xl shadow-lg shadow-indigo-500/20 text-white">
+                      <FileText size={20} />
+                    </div>
+                    {canManage && (
+                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => editModule(module)}
+                          className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
+                        >
+                          <Edit size={16} />
+                        </button>
+                        <button
+                          onClick={() => deleteModule(module.id)}
+                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest bg-indigo-50 px-2 py-1 rounded-md mb-2 inline-block">
+                        {module.moduleCode}
+                      </span>
+                      <h4 className="font-black text-lg text-gray-800 line-clamp-1 group-hover:text-indigo-600 transition-colors">
+                        {module.moduleName}
+                      </h4>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-gray-500">
+                        <User size={14} className="text-blue-400" />
+                        <span className="text-xs font-bold">{getTeacherName(module.teacherId)}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-gray-500">
+                        <Calendar size={14} className="text-indigo-400" />
+                        <span className="text-xs font-bold">Semester {module.semester}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-4 border-t border-gray-50">
+                      <div className="flex items-center gap-1.5">
+                        <Star size={14} className="text-amber-400 fill-amber-400" />
+                        <span className="text-xs font-black text-gray-700">{module.credits} Credits</span>
+                      </div>
+                      <span className="text-[10px] font-bold text-gray-400 italic">ID: {module.id.slice(-6)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {filteredModules.length === 0 && (
+        <div className="text-center py-32 bg-gray-50/30 rounded-3xl border-2 border-dashed border-gray-100">
+          <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+            <FileText className="text-gray-200" size={48} />
+          </div>
+          <h4 className="text-xl font-bold text-gray-800 mb-2">No modules found</h4>
+          <p className="text-gray-400 font-medium max-w-xs mx-auto">
+            {isStudent
+              ? 'Your course curriculum is currently being finalized. Please check back later.'
+              : 'The module registry is empty. Start by adding your first academic unit.'}
+          </p>
+          {!isStudent && canManage && (
+            <button
+              onClick={() => setShowForm(true)}
+              className="mt-8 btn btn-primary px-10 py-3 rounded-2xl shadow-lg shadow-blue-500/20 font-bold"
+            >
+              Add First Module
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -84,7 +84,8 @@ const Sidebar = ({ user, onLogout, currentPage, setCurrentPage, isMobileOpen, se
     ]
   };
 
-  const items = menuItems[user.role] || [];
+  const role = (user?.role || '').toLowerCase();
+  const items = menuItems[role] || [];
   const filteredItems = items.filter(i => i.label.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -106,7 +107,7 @@ const Sidebar = ({ user, onLogout, currentPage, setCurrentPage, isMobileOpen, se
 
       {/* Sidebar Container */}
       <div
-        className="scrollbar-thin"
+        className={`scrollbar-thin lg:translate-x-0 ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{
           position: 'fixed',
           top: 0,
@@ -117,7 +118,6 @@ const Sidebar = ({ user, onLogout, currentPage, setCurrentPage, isMobileOpen, se
           backgroundColor: isLight ? '#ffffff' : 'rgba(2,6,23,0.8)',
           borderRight: isLight ? '1px solid #e5e7eb' : '1px solid rgba(255,255,255,0.1)',
           boxShadow: isLight ? 'var(--shadow-sm)' : 'var(--shadow-xl)',
-          transform: isMobileOpen ? 'translateX(0)' : 'translateX(-100%)',
           transition: 'transform var(--transition-base), width var(--transition-base)',
           overflowY: 'auto',
           overflowX: 'hidden'

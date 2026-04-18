@@ -12,6 +12,7 @@ import {
   Home,
   Layers,
   LayoutDashboard,
+  ShieldCheck,
 } from 'lucide-react';
 import { getData, DB_KEYS } from '../utils/database';
 import { useAuth } from '../context/AuthContext';
@@ -154,6 +155,7 @@ const Dashboard = () => {
       {/* Feature Cards (Announcements style with View button) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
         {[
+          { id: 'users', label: 'User Management', icon: ShieldCheck, value: stats.totalUsers },
           { id: 'students', label: 'Admissions', icon: IconUsers, value: stats.totalStudents },
           { id: 'studentsRecords', label: 'Student Records', icon: IconUsers, value: stats.totalStudents },
           { id: 'departments', label: 'Departments', icon: IconBuilding, value: stats.totalDepartments },

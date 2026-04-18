@@ -16,7 +16,7 @@ import {
   CalendarDays,
   ClipboardList
 } from 'lucide-react';
-import { getData, saveData, DB_KEYS } from '../utils/database';
+import { getData, saveData, DB_KEYS, searchBooks } from '../utils/database';
 import { useAuth } from '../context/AuthContext';
 import { jsPDF } from 'jspdf';
 
@@ -127,11 +127,11 @@ const OverviewTab = ({ enrolledCourses, recentResults, resultsCount, calculateGP
 );
 
 const CoursesTab = ({ enrolledCourses }) => (
-    <div>
-      <h3 className="font-bold text-xl mb-6">My Enrolled Courses</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {enrolledCourses.map(course => (
-          <div key={course.id} className="card">
+  <div>
+    <h3 className="font-bold text-xl mb-6">My Enrolled Courses</h3>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {enrolledCourses.map(course => (
+        <div key={course.id} className="card">
           <div className="flex items-start justify-between mb-4">
             <div className="bg-indigo-100 p-3 rounded-lg">
               <BookOpen className="text-indigo-600" size={24} />
@@ -189,11 +189,10 @@ const GradesTab = ({ results, courses, calculateGPA, onDownloadTranscript }) => 
                 <td className="px-6 py-4 text-sm">{r.semester || '-'}</td>
                 <td className="px-6 py-4 text-sm">{r.totalScore}%</td>
                 <td className="px-6 py-4">
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                    String(r.finalGrade).startsWith('A') ? 'bg-green-100 text-green-800' :
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${String(r.finalGrade).startsWith('A') ? 'bg-green-100 text-green-800' :
                     String(r.finalGrade).startsWith('B') ? 'bg-blue-100 text-blue-800' :
-                    'bg-yellow-100 text-yellow-800'
-                  }`}>
+                      'bg-yellow-100 text-yellow-800'
+                    }`}>
                     {r.finalGrade}
                   </span>
                 </td>
@@ -280,7 +279,7 @@ const FeesTab = ({ studentId }) => {
         const logs = getData(DB_KEYS.ACTIVITY_LOGS) || [];
         logs.push({ id: Date.now().toString(), studentId, action: 'download_receipt', details: { paymentId: p.id }, createdAt: new Date().toISOString() });
         saveData(DB_KEYS.ACTIVITY_LOGS, logs);
-      } catch {}
+      } catch { }
     } catch {
       alert('Unable to generate receipt.');
     }
@@ -354,11 +353,10 @@ const FeesTab = ({ studentId }) => {
                   <td className="px-6 py-4">{p.description}</td>
                   <td className="px-6 py-4 text-right font-semibold">${Number(p.amount).toFixed(2)}</td>
                   <td className="px-6 py-4">
-                    <span className={`badge ${
-                      p.status === 'completed' ? 'badge-success' :
+                    <span className={`badge ${p.status === 'completed' ? 'badge-success' :
                       p.status === 'pending' ? 'badge-warning' :
-                      'badge-danger'
-                    }`}>{p.status}</span>
+                        'badge-danger'
+                      }`}>{p.status}</span>
                   </td>
                   <td className="px-6 py-4">
                     <button className="btn btn-secondary btn-sm" onClick={() => downloadReceipt(p)}>Download Receipt</button>
@@ -492,7 +490,7 @@ const AcademicsTab = ({ studentId }) => {
       const logs = getData(DB_KEYS.ACTIVITY_LOGS) || [];
       logs.push({ id: Date.now().toString(), studentId, action: 'enroll_course', details: { courseId }, createdAt: new Date().toISOString() });
       saveData(DB_KEYS.ACTIVITY_LOGS, logs);
-    } catch {}
+    } catch { }
     alert('Enrolled successfully.');
   };
   const drop = (courseId) => {
@@ -503,7 +501,7 @@ const AcademicsTab = ({ studentId }) => {
       const logs = getData(DB_KEYS.ACTIVITY_LOGS) || [];
       logs.push({ id: Date.now().toString(), studentId, action: 'drop_course', details: { courseId }, createdAt: new Date().toISOString() });
       saveData(DB_KEYS.ACTIVITY_LOGS, logs);
-    } catch {}
+    } catch { }
     alert('Dropped successfully.');
   };
   return (
@@ -566,7 +564,7 @@ const AssignmentsTab = ({ studentId }) => {
         const logs = getData(DB_KEYS.ACTIVITY_LOGS) || [];
         logs.push({ id: Date.now().toString(), studentId, action: 'submit_assignment', details: { assignmentId: a.id }, createdAt: new Date().toISOString() });
         saveData(DB_KEYS.ACTIVITY_LOGS, logs);
-      } catch {}
+      } catch { }
       setUploadingId(null);
       alert('Assignment uploaded.');
     };
@@ -665,31 +663,98 @@ const CalendarTab = () => {
     </div>
   );
 };
-const ResourcesTab = () => {
-  const books = React.useMemo(() => getData(DB_KEYS.BOOKS) || [], []);
-  const downloadable = React.useMemo(() => books.filter(b => (b.fileUrl || '').length > 0), [books]);
+const ResourcesTab = ({ studentData }) => {
+  const [search, setSearch] = useState('');
+  const [books, setBooks] = useState([]);
+  const [activeSubTab, setActiveSubTab] = useState('relevant'); // 'relevant' or 'all'
+
+  useEffect(() => {
+    // Show books prioritized by department and course
+    const all = searchBooks(search, {
+      departmentId: activeSubTab === 'relevant' ? studentData?.departmentId : ''
+    });
+    setBooks(all);
+  }, [search, studentData, activeSubTab]);
+
   return (
     <div>
-      <h3 className="font-bold text-xl mb-6">Resources</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {downloadable.length === 0 ? (
-          <div className="card">
-            <p className="text-gray-500">No downloadable resources available.</p>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h3 className="font-bold text-xl">Learning Resources</h3>
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={() => setActiveSubTab('relevant')}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition ${activeSubTab === 'relevant' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+            >
+              Recommended for My Course
+            </button>
+            <button
+              onClick={() => setActiveSubTab('all')}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition ${activeSubTab === 'all' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+            >
+              All Library Books
+            </button>
+          </div>
+        </div>
+        <div className="relative w-full md:w-64">
+          <Search className="absolute left-3 top-2.5 text-gray-500" size={18} />
+          <input
+            type="text"
+            placeholder="Search books, authors, ISBN..."
+            className="form-input pl-10 w-full"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {books.length === 0 ? (
+          <div className="card text-center py-12 text-gray-400">
+            <p className="text-lg">No resources found matching your search</p>
           </div>
         ) : (
-          downloadable.map(b => (
-            <div key={b.id} className="card">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="font-bold">{b.title || 'Untitled'}</p>
-                  <p className="text-sm text-gray-600">{b.author || 'Unknown'}</p>
-                </div>
-                <div className="p-2 rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}>
-                  <FileText size={18} color="#fff" />
+          books.map(b => (
+            <div key={b.id} className="card hover:shadow-lg transition flex flex-col h-full">
+              <div className="flex gap-4 flex-1">
+                {b.coverImage ? (
+                  <img src={b.coverImage} alt={b.title} className="w-16 h-24 object-cover rounded shadow" />
+                ) : (
+                  <div className="w-16 h-24 rounded bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow">
+                    <BookOpen className="text-white/80" size={24} />
+                  </div>
+                )}
+                <div className="flex-1">
+                  <h4 className="font-bold text-gray-800 text-sm line-clamp-2">{b.title}</h4>
+                  <p className="text-xs text-gray-500 mb-2">by {b.author || 'Unknown'}</p>
+                  <div className="flex flex-wrap gap-1 mb-2">
+                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px] font-bold">
+                      {b.category || 'General'}
+                    </span>
+                    {b.shelf && (
+                      <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px]">
+                        Shelf: {b.shelf}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-              <div className="mt-4">
-                <a href={b.fileUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">Open</a>
+
+              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
+                <span className={`text-[10px] font-bold ${Number(b.availableCopies || 0) > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {Number(b.availableCopies || 0) > 0 ? 'AVAILABLE' : 'BORROWED'}
+                </span>
+                {b.fileUrl && (
+                  <a
+                    href={b.fileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-indigo-600 hover:text-indigo-800 font-bold text-xs flex items-center gap-1"
+                  >
+                    <Download size={14} />
+                    <span>Download</span>
+                  </a>
+                )}
               </div>
             </div>
           ))
@@ -777,11 +842,10 @@ const SupportTab = ({ studentId }) => {
               <div key={t.id} className="p-4 bg-gray-50 rounded-lg">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">{t.subject}</p>
-                  <span className={`badge ${
-                    t.status === 'open' ? 'badge-warning' :
+                  <span className={`badge ${t.status === 'open' ? 'badge-warning' :
                     t.status === 'resolved' ? 'badge-success' :
-                    'badge-secondary'
-                  }`}>{t.status}</span>
+                      'badge-secondary'
+                    }`}>{t.status}</span>
                 </div>
                 <p className="text-sm text-gray-700 mt-2">{t.message}</p>
                 <p className="text-xs text-gray-500 mt-1">{new Date(t.createdAt).toLocaleString()}</p>
@@ -825,7 +889,7 @@ const EventsTab = () => {
                       const logs = getData(DB_KEYS.ACTIVITY_LOGS) || [];
                       logs.push({ id: Date.now().toString(), action: 'register_event', details: { eventId: e.id }, createdAt: new Date().toISOString() });
                       saveData(DB_KEYS.ACTIVITY_LOGS, logs);
-                    } catch {}
+                    } catch { }
                     alert('Registered for event.');
                   }}
                 >
@@ -1098,13 +1162,13 @@ const StudentPortal = () => {
       'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7,
       'C+': 2.3, 'C': 2.0, 'C-': 1.7, 'D': 1.0, 'F': 0.0
     };
-    
+
     let totalPoints = 0;
-    
+
     studentResults.forEach(r => {
       totalPoints += gradePoints[String(r.finalGrade)] || 0;
     });
-    
+
     return (totalPoints / studentResults.length).toFixed(2);
   };
 
@@ -1219,11 +1283,10 @@ const StudentPortal = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center space-x-2 px-6 py-4 font-semibold transition whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'border-b-2 border-indigo-600 text-indigo-600'
-                  : 'text-gray-600 hover:text-gray-800'
-              }`}
+              className={`flex items-center space-x-2 px-6 py-4 font-semibold transition whitespace-nowrap ${activeTab === tab.id
+                ? 'border-b-2 border-indigo-600 text-indigo-600'
+                : 'text-gray-600 hover:text-gray-800'
+                }`}
             >
               <tab.icon size={20} />
               <span>{tab.label}</span>
@@ -1234,7 +1297,7 @@ const StudentPortal = () => {
 
       {/* Tab Content */}
       <div>
-        {activeTab === 'overview' && <OverviewTab enrolledCourses={enrolledCourses} recentResults={studentResults.sort((a,b) => (b.createdAt||'').localeCompare(a.createdAt||''))} resultsCount={studentResults.length} calculateGPA={calculateGPA} upcomingAssignments={upcomingAssignments} upcomingExams={upcomingExams} attendanceRate={attendanceRate} />}
+        {activeTab === 'overview' && <OverviewTab enrolledCourses={enrolledCourses} recentResults={studentResults.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))} resultsCount={studentResults.length} calculateGPA={calculateGPA} upcomingAssignments={upcomingAssignments} upcomingExams={upcomingExams} attendanceRate={attendanceRate} />}
         {activeTab === 'courses' && <CoursesTab enrolledCourses={enrolledCourses} />}
         {activeTab === 'academics' && <AcademicsTab studentId={studentData?.id} />}
         {activeTab === 'grades' && <GradesTab results={studentResults} courses={courses} calculateGPA={calculateGPA} onDownloadTranscript={downloadTranscript} />}
@@ -1243,7 +1306,7 @@ const StudentPortal = () => {
         {activeTab === 'attendance' && <AttendanceTab studentId={studentData?.id} />}
         {activeTab === 'calendar' && <CalendarTab />}
         {activeTab === 'fees' && <FeesTab studentId={studentData?.id} />}
-        {activeTab === 'resources' && <ResourcesTab />}
+        {activeTab === 'resources' && <ResourcesTab studentData={studentData} />}
         {activeTab === 'announcements' && <AnnouncementsTab />}
         {activeTab === 'messages' && <MessagesTab currentUserId={user.id} />}
         {activeTab === 'events' && <EventsTab />}

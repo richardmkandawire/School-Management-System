@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import Header from './Header';
 import {
-  LayoutDashboard, Users, Book, BookOpen, Layers, Building, Calendar, FileText, Award, Home, Settings, ClipboardList
+  LayoutDashboard, Users, Book, BookOpen, Layers, Building, Calendar, FileText, Award, Home, Settings, ClipboardList, ShieldCheck
 } from 'lucide-react';
 
 // Import all page components
@@ -29,17 +29,34 @@ import SalaryManagement from '../pages/SalaryManagement';
 import ResultsManagement from '../pages/ResultsManagement';
 import Students from '../pages/Students';
 import StudentPortal from '../pages/StudentPortal';
+import BooksByDepartment from '../pages/BooksByDepartment';
+import ModulesByDepartment from '../pages/ModulesByDepartment';
 
 const Layout = () => {
   const { user, logout } = useAuth();
+
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-900 text-white">
+        <div className="text-center">
+          <h2 className="text-2xl font-bold mb-4">Session Expired</h2>
+          <p className="mb-6 text-gray-400">Please log in to continue.</p>
+          <button onClick={() => window.location.reload()} className="btn btn-primary">Go to Login</button>
+        </div>
+      </div>
+    );
+  }
+
+  const role = (user?.role || '').toLowerCase();
+
   const [currentPage, setCurrentPage] = useState(
-    user?.role === 'admin' ? 'dashboard' :
-      user?.role === 'student' ? 'portal' :
-        user?.role === 'librarian' ? 'library' :
-          user?.role === 'warden' ? 'hostel' :
-            user?.role === 'hod' ? 'departments' :
-              user?.role === 'teacher' ? 'classes' :
-                'library'
+    role === 'admin' ? 'dashboard' :
+      role === 'student' ? 'portal' :
+        role === 'librarian' ? 'library' :
+          role === 'warden' ? 'hostel' :
+            role === 'hod' ? 'departments' :
+              role === 'teacher' ? 'classes' :
+                'dashboard'
   );
   const themeVariant = 'light';
 
@@ -48,7 +65,6 @@ const Layout = () => {
       const nextPage = e.detail;
       if (typeof nextPage === 'string' && nextPage.length > 0) {
         setCurrentPage(nextPage);
-        setIsMobileOpen(false);
       }
     };
     window.addEventListener('navigate', handler);
@@ -58,11 +74,13 @@ const Layout = () => {
   const roleQuickNav = {
     admin: [
       { icon: LayoutDashboard, id: 'dashboard', label: 'Dashboard' },
+      { icon: ShieldCheck, id: 'users', label: 'User Management' },
       { icon: Users, id: 'students', label: 'Admissions' },
       { icon: Users, id: 'studentsRecords', label: 'Student Records' },
       { icon: Building, id: 'departments', label: 'Departments' },
       { icon: BookOpen, id: 'courses', label: 'Courses' },
       { icon: Layers, id: 'modules', label: 'Modules' },
+      { icon: Book, id: 'library', label: 'Library' },
       { icon: Calendar, id: 'timetable', label: 'Timetable' },
       { icon: FileText, id: 'reports', label: 'Reports' }
     ],
@@ -92,7 +110,8 @@ const Layout = () => {
       { icon: FileText, id: 'reports', label: 'Reports' }
     ],
     librarian: [
-      { icon: Book, id: 'library', label: 'Library' }
+      { icon: Book, id: 'library', label: 'Library' },
+      { icon: Building, id: 'booksByDept', label: 'By Dept' }
     ],
     warden: [
       { icon: Home, id: 'hostel', label: 'Hostel' }
@@ -103,7 +122,7 @@ const Layout = () => {
       { icon: Building, id: 'departments', label: 'Budgets' }
     ]
   };
-  const quickNavItems = roleQuickNav[user.role] || [{ icon: Settings, id: 'settings', label: 'Settings' }];
+  const quickNavItems = roleQuickNav[role] || [{ icon: Settings, id: 'settings', label: 'Settings' }];
 
   const renderPage = () => {
     switch (currentPage) {
@@ -132,6 +151,8 @@ const Layout = () => {
       // Library
       case 'library':
         return <LibraryManagement />;
+      case 'booksByDept':
+        return <BooksByDepartment />;
 
       // Hostel
       case 'hostel':
@@ -140,7 +161,7 @@ const Layout = () => {
       // Reports
       case 'reports':
         return <Reports />;
-      
+
       //Attendace
       case 'attendance':
         return <AttendanceManagement />;
@@ -148,6 +169,8 @@ const Layout = () => {
       //Modules
       case 'modules':
         return <ModuleManagement />;
+      case 'modulesByDept':
+        return <ModulesByDepartment />;
 
       //Timetable
       case 'timetable':
@@ -196,43 +219,23 @@ const Layout = () => {
 
   return (
     <div
-      className="flex"
       style={{
         minHeight: '100vh',
-        backgroundColor: themeVariant === 'light' ? 'var(--color-gray-50)' : 'var(--color-gray-100)'
+        backgroundColor: themeVariant === 'light' ? 'var(--color-gray-50)' : 'var(--color-gray-100)',
+        display: 'flex',
+        flexDirection: 'column'
       }}
     >
-      <div
-        className="flex-1 flex flex-col"
+      <Header user={user} onMenuClick={() => { }} variant={themeVariant} />
+      <main
+        className="flex-1"
         style={{
-          minWidth: 0,
-          backgroundColor: themeVariant === 'light' ? 'transparent' : 'var(--color-gray-100)'
+          padding: 'var(--spacing-xl)',
+          overflow: 'auto'
         }}
       >
-        <Header user={user} onMenuClick={() => {}} variant={themeVariant} />
-        <main
-          className="flex-1"
-          style={{
-            padding: 'var(--spacing-xl)',
-            overflow: 'auto'
-          }}
-        >
-          <div className="container">
-            {currentPage !== 'dashboard' && (
-              <div className="card" style={{ marginBottom: '1rem' }}>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'dashboard' }))}
-                  title="Return to Dashboard"
-                >
-                  Return to Dashboard
-                </button>
-              </div>
-            )}
-            {renderPage()}
-          </div>
-        </main>
-      </div>
+        {renderPage()}
+      </main>
     </div>
   );
 };
