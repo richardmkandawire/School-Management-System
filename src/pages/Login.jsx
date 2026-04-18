@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { GraduationCap, AlertCircle, Mail, Lock, Eye, EyeOff, Sparkles, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react';
+import { GraduationCap, AlertCircle, Mail, Lock, Eye, EyeOff, Sparkles, ArrowRight, ShieldCheck, KeyRound, ScanFace } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 import { getData, DB_KEYS } from '../utils/database';
+import FaceLogin from '../components/FaceLogin';
 
 
 const Login = () => {
@@ -21,6 +22,7 @@ const Login = () => {
   const [resetConfirm, setResetConfirm] = useState('');
   const [resetError, setResetError] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
+  const [faceLoginMode, setFaceLoginMode] = useState(false);
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
@@ -91,6 +93,19 @@ const Login = () => {
     setResetNew('');
     setResetConfirm('');
   };
+
+  if (faceLoginMode) {
+    return (
+      <div className="page" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <FaceLogin
+          onBack={() => setFaceLoginMode(false)}
+          onSuccess={() => {
+            // Navigation handled by auth context
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="page" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -164,6 +179,18 @@ const Login = () => {
                 <ArrowRight className="w-5 h-5" />
               </>
             )}
+          </button>
+
+          <div className="divider"><span>or</span></div>
+
+          <button
+            type="button"
+            onClick={() => setFaceLoginMode(true)}
+            className="btn btn-secondary w-full"
+            disabled={isLoading}
+          >
+            <ScanFace size={20} />
+            <span>Sign in with Face Recognition</span>
           </button>
 
           {twoFactorRequired && (

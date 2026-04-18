@@ -33,6 +33,8 @@ export const DB_KEYS = {
   FEE_STRUCTURES: 'sms_fee_structures',
   QUIZZES: 'sms_quizzes',
   QUIZ_ATTEMPTS: 'sms_quiz_attempts',
+  FACE_DATA: 'sms_face_data',
+  FACE_LOGS: 'sms_face_logs',
   DB_VERSION: 'sms_db_version'
 };
 
