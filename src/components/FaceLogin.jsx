@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Camera, Scan, UserCheck, AlertCircle, ArrowLeft, Fingerprint } from 'lucide-react';
-import { loadFaceRecognitionModels, detectFace, findBestMatch } from '../utils/faceRecognition';
+import { Camera, Scan, UserCheck, AlertCircle, ArrowLeft, Fingerprint, ScanFace } from 'lucide-react';
+import { loadFaceRecognitionModels, detectFace, findBestMatch, createLabeledDescriptor } from '../utils/faceRecognition';
 import { getData, DB_KEYS } from '../utils/database';
+import { getCameraErrorInfo, requestCameraStream } from '../utils/camera';
 import { useAuth } from '../context/AuthContext';
 
 const FaceLogin = ({ onBack, onSuccess }) => {
@@ -12,6 +13,7 @@ const FaceLogin = ({ onBack, onSuccess }) => {
   const [status, setStatus] = useState('Initializing camera...');
   const [error, setError] = useState('');
   const [matchResult, setMatchResult] = useState(null);
+  const [cameraError, setCameraError] = useState(null);
   const scanIntervalRef = useRef(null);
 
   useEffect(() => {
@@ -22,22 +24,24 @@ const FaceLogin = ({ onBack, onSuccess }) => {
   const initializeFaceLogin = async () => {
     try {
       setIsLoading(true);
+      setStatus('Initializing camera...');
       await loadFaceRecognitionModels();
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 640, height: 480 }
-      });
+      const stream = await requestCameraStream();
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        setCameraError(null);
+        setError('');
         setIsLoading(false);
         setStatus('Position your face in the frame');
         startScanning();
       }
     } catch (err) {
-      setError('Camera access denied or not available.');
+      const errorInfo = getCameraErrorInfo(err);
+      setCameraError(errorInfo);
+      setError(`${errorInfo.title}: ${errorInfo.message}`);
       setIsLoading(false);
-      console.error('Camera error:', err);
+      console.error('Camera error:', err.name, err.message);
     }
   };
 
@@ -78,7 +82,7 @@ const FaceLogin = ({ onBack, onSuccess }) => {
       // Create labeled descriptors
       const labeledDescriptors = registeredFaces.map(faceData => {
         const descriptors = faceData.descriptors.map(d => new Float32Array(d));
-        return { label: faceData.userId, descriptors };
+        return createLabeledDescriptor(faceData.userId, descriptors);
       });
 
       // Find match
@@ -219,7 +223,46 @@ const FaceLogin = ({ onBack, onSuccess }) => {
         )}
       </div>
 
-      {error && (
+      {cameraError && (
+        <div className="alert alert-error mb-3" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div className="text-sm" style={{ flex: 1 }}>
+              <strong>{cameraError.title}</strong>
+              <p style={{ marginTop: '0.25rem', opacity: 0.9 }}>{cameraError.message}</p>
+              {!window.isSecureContext && (
+                <p style={{ marginTop: '0.5rem', opacity: 0.9 }}>
+                  Try opening <strong>http://localhost:5173</strong> instead of the network address.
+                </p>
+              )}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setCameraError(null);
+                setError('');
+                initializeFaceLogin();
+              }}
+              style={{ flex: 1 }}
+            >
+              <ScanFace size={18} />
+              <span>Try Again</span>
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={onBack}
+              style={{ flex: 1 }}
+            >
+              <ArrowLeft size={18} />
+              <span>Use Password</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && !cameraError && (
         <div className="alert alert-error mb-3">
           <AlertCircle size={18} />
           <span className="text-sm">{error}</span>
@@ -235,10 +278,21 @@ const FaceLogin = ({ onBack, onSuccess }) => {
         </div>
       )}
 
-      <button className="btn btn-secondary w-full" onClick={onBack}>
-        <ArrowLeft size={18} />
-        <span>Back to Password Login</span>
-      </button>
+      {cameraError ? (
+        <button
+          className="btn btn-primary w-full"
+          onClick={onBack}
+          style={{ background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)' }}
+        >
+          <ArrowLeft size={18} />
+          <span>Use Password Login Instead</span>
+        </button>
+      ) : (
+        <button className="btn btn-secondary w-full" onClick={onBack}>
+          <ArrowLeft size={18} />
+          <span>Back to Password Login</span>
+        </button>
+      )}
 
       <style>{`
         @keyframes pulse {

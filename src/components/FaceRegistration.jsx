@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Camera, CheckCircle, XCircle, RefreshCw, UserCheck, AlertCircle } from 'lucide-react';
 import { loadFaceRecognitionModels, detectFace, createLabeledDescriptor } from '../utils/faceRecognition';
 import { getData, setData, DB_KEYS } from '../utils/database';
+import { getCameraErrorInfo, requestCameraStream } from '../utils/camera';
 
 const FaceRegistration = ({ userId, userName, onComplete, onCancel }) => {
   const videoRef = useRef(null);
@@ -23,18 +24,17 @@ const FaceRegistration = ({ userId, userName, onComplete, onCancel }) => {
   const initializeCamera = async () => {
     try {
       setIsLoading(true);
+      setError('');
       await loadFaceRecognitionModels();
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 640, height: 480 }
-      });
+      const stream = await requestCameraStream();
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         setIsCameraOn(true);
       }
     } catch (err) {
-      setError('Camera access denied or not available. Please enable camera permissions.');
+      const errorInfo = getCameraErrorInfo(err);
+      setError(errorInfo.message);
       console.error('Camera error:', err);
     } finally {
       setIsLoading(false);
@@ -184,7 +184,7 @@ const FaceRegistration = ({ userId, userName, onComplete, onCancel }) => {
         {!isCameraOn && (
           <div className="text-center py-8">
             <Camera size={48} color="var(--color-gray-400)" />
-            <p className="text-sm mt-2">Camera initializing...</p>
+            <p className="text-sm mt-2">{isLoading ? 'Camera initializing...' : 'Camera not ready'}</p>
           </div>
         )}
 
@@ -243,6 +243,15 @@ const FaceRegistration = ({ userId, userName, onComplete, onCancel }) => {
           </span>
         </button>
       </div>
+
+      {!isCameraOn && !isLoading && (
+        <div className="mt-3">
+          <button className="btn btn-secondary w-full" onClick={initializeCamera}>
+            <Camera size={18} />
+            <span>Retry Camera</span>
+          </button>
+        </div>
+      )}
 
       <div className="mt-4 text-center">
         <button className="link text-sm" onClick={onCancel}>

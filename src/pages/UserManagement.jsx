@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Plus, Edit, Trash2, UserPlus, X, Mail, Phone, MapPin, Calendar, Briefcase } from 'lucide-react';
+import { Plus, Edit, Trash2, UserPlus, X, Mail, Phone, MapPin, Calendar, Briefcase, Camera, ScanFace } from 'lucide-react';
 import { getData, saveData, DB_KEYS, USER_ROLES } from '../utils/database';
+import FaceRegistration from '../components/FaceRegistration';
 const ROLE_OPTIONS = USER_ROLES.filter(r => r.value !== 'student');
 
 const UserManagement = () => {
@@ -11,6 +12,7 @@ const UserManagement = () => {
   const [departments] = useState(() => getData(DB_KEYS.DEPARTMENTS) || []);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [faceRegistrationTarget, setFaceRegistrationTarget] = useState(null);
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -95,8 +97,36 @@ const UserManagement = () => {
     refreshUsers();
   };
 
+  const registeredFaceIds = new Set((getData(DB_KEYS.FACE_DATA) || []).map((item) => item.userId));
+
+  const openFaceRegistration = (user) => {
+    setFaceRegistrationTarget(user);
+  };
+
+  const closeFaceRegistration = () => {
+    setFaceRegistrationTarget(null);
+  };
+
   return (
     <div className="page animate-fade-in space-y-8">
+      {faceRegistrationTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="min-h-full flex items-center justify-center">
+            <div className="w-full max-w-2xl">
+              <FaceRegistration
+                userId={faceRegistrationTarget.id}
+                userName={faceRegistrationTarget.name}
+                onComplete={() => {
+                  refreshUsers();
+                  closeFaceRegistration();
+                }}
+                onCancel={closeFaceRegistration}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="page-header flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <h2 className="page-title gradient-text-blue text-4xl font-black tracking-tight">User Management</h2>
@@ -239,6 +269,7 @@ const UserManagement = () => {
                 <th className="px-8 py-5 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">Staff Member</th>
                 <th className="px-8 py-5 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">Role & Dept</th>
                 <th className="px-8 py-5 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">Contact</th>
+                <th className="px-8 py-5 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">Camera</th>
                 <th className="px-8 py-5 text-right text-xs font-bold text-gray-400 uppercase tracking-widest">Actions</th>
               </tr>
             </thead>
@@ -277,6 +308,20 @@ const UserManagement = () => {
                         <MapPin size={12} /> {user.address || 'No address'}
                       </div>
                     </div>
+                  </td>
+                  <td className="px-8 py-6">
+                    <button
+                      onClick={() => openFaceRegistration(user)}
+                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold transition-all ${
+                        registeredFaceIds.has(user.id)
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                      }`}
+                      title={registeredFaceIds.has(user.id) ? 'Update face registration' : 'Register face'}
+                    >
+                      {registeredFaceIds.has(user.id) ? <ScanFace size={16} /> : <Camera size={16} />}
+                      <span>{registeredFaceIds.has(user.id) ? 'Update Face' : 'Register Face'}</span>
+                    </button>
                   </td>
                   <td className="px-8 py-6">
                     <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

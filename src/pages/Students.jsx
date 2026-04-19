@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, Edit, Trash2, Save, X } from 'lucide-react';
+import { Search, Edit, Trash2, Save, X, Camera, ScanFace } from 'lucide-react';
 import { getData, saveData, DB_KEYS } from '../utils/database';
 import { useAuth } from '../context/AuthContext';
+import FaceRegistration from '../components/FaceRegistration';
 
 const Students = () => {
   const { user } = useAuth();
@@ -21,6 +22,7 @@ const Students = () => {
   }, [students, search]);
 
   const [editingId, setEditingId] = useState(null);
+  const [faceRegistrationTarget, setFaceRegistrationTarget] = useState(null);
   const [form, setForm] = useState({
     studentId: '',
     name: '',
@@ -95,8 +97,28 @@ const Students = () => {
     loadStudents();
   };
 
+  const registeredFaceIds = new Set((getData(DB_KEYS.FACE_DATA) || []).map((item) => item.userId));
+
   return (
     <div className="page space-y-6">
+      {faceRegistrationTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="min-h-full flex items-center justify-center">
+            <div className="w-full max-w-2xl">
+              <FaceRegistration
+                userId={faceRegistrationTarget.id}
+                userName={faceRegistrationTarget.name}
+                onComplete={() => {
+                  loadStudents();
+                  setFaceRegistrationTarget(null);
+                }}
+                onCancel={() => setFaceRegistrationTarget(null)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="page-header">
         <div>
           <h2 className="page-title gradient-text-blue">Students</h2>
@@ -133,6 +155,7 @@ const Students = () => {
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">Phone</th>
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">Gender</th>
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">Department</th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">Camera</th>
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -145,6 +168,22 @@ const Students = () => {
                     <td className="px-6 py-4 text-sm text-gray-300">{s.phone || '-'}</td>
                     <td className="px-6 py-4 text-sm text-gray-300 capitalize">{s.gender}</td>
                     <td className="px-6 py-4 text-sm text-gray-300">{s.departmentId || '-'}</td>
+                    <td className="px-6 py-4 text-sm">
+                      {isAdmin && (
+                        <button
+                          onClick={() => setFaceRegistrationTarget(s)}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-colors ${
+                            registeredFaceIds.has(s.id)
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              : 'bg-cyan-600 hover:bg-cyan-700 text-white'
+                          }`}
+                          title={registeredFaceIds.has(s.id) ? 'Update face registration' : 'Register face'}
+                        >
+                          {registeredFaceIds.has(s.id) ? <ScanFace size={16} /> : <Camera size={16} />}
+                          {registeredFaceIds.has(s.id) ? 'Update Face' : 'Register Face'}
+                        </button>
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-sm">
                       <div className="flex gap-2">
                         {isAdmin && (

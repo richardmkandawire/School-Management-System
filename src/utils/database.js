@@ -301,6 +301,9 @@ export const saveData = (key, data) => {
   }
 };
 
+// Backward-compatible alias used by face-recognition components.
+export const setData = saveData;
+
 // Books API utilities
 export const listBooks = () => {
   return getData(DB_KEYS.BOOKS);

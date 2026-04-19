@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { BookOpen, Scan, CheckCircle, XCircle, AlertCircle, Camera } from 'lucide-react';
-import { loadFaceRecognitionModels, detectFace, findBestMatch } from '../utils/faceRecognition';
+import { loadFaceRecognitionModels, detectFace, findBestMatch, createLabeledDescriptor } from '../utils/faceRecognition';
 import { getData, setData, DB_KEYS } from '../utils/database';
+import { getCameraErrorInfo, requestCameraStream } from '../utils/camera';
 
 const FaceLibraryCheckout = ({ book, onComplete, onCancel }) => {
   const videoRef = useRef(null);
@@ -22,11 +23,9 @@ const FaceLibraryCheckout = ({ book, onComplete, onCancel }) => {
   const initializeScanner = async () => {
     try {
       setIsLoading(true);
+      setError('');
       await loadFaceRecognitionModels();
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 640, height: 480 }
-      });
+      const stream = await requestCameraStream();
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -35,7 +34,8 @@ const FaceLibraryCheckout = ({ book, onComplete, onCancel }) => {
         startScanning();
       }
     } catch (err) {
-      setError('Camera access denied or not available.');
+      const errorInfo = getCameraErrorInfo(err);
+      setError(errorInfo.message);
       setIsLoading(false);
     }
   };
@@ -76,7 +76,7 @@ const FaceLibraryCheckout = ({ book, onComplete, onCancel }) => {
 
       const labeledDescriptors = registeredFaces.map(faceData => {
         const descriptors = faceData.descriptors.map(d => new Float32Array(d));
-        return { label: faceData.userId, descriptors };
+        return createLabeledDescriptor(faceData.userId, descriptors);
       });
 
       const match = findBestMatch(detection.descriptor, labeledDescriptors);
@@ -291,6 +291,12 @@ const FaceLibraryCheckout = ({ book, onComplete, onCancel }) => {
       )}
 
       <div className="flex gap-3">
+        {!isLoading && !matchedUser && (
+          <button className="btn btn-primary" onClick={initializeScanner} style={{ flex: 1 }}>
+            <Camera size={18} />
+            <span>Retry Camera</span>
+          </button>
+        )}
         <button className="btn btn-secondary" onClick={onCancel} style={{ flex: 1 }}>
           <XCircle size={18} />
           <span>Cancel</span>
